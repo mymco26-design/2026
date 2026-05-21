@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>초당대학교 입학 통계 대시보드</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        * { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; }
+        body { background: linear-gradient(135deg, #F8FAFC 0%, #EFF6FF 100%); }
+        .card { background: white; border-radius: 1rem; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.07); padding: 1.5rem; transition: all 0.3s; }
+        .card:hover { box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1); transform: translateY(-2px); }
+        .kpi-card { background: linear-gradient(135deg, #00529B 0%, #0066CC 100%); color: white; }
+        .chart-container { position: relative; height: 400px; }
+        .map-container { height: 500px; border-radius: 0.75rem; overflow: hidden; }
+        .leaflet-popup-content-wrapper { border-radius: 0.5rem; }
+        .btn-primary { background: #00529B; color: white; padding: 0.5rem 1rem; border-radius: 0.5rem; border: none; cursor: pointer; transition: all 0.3s; }
+        .btn-primary:hover { background: #003d75; }
+        .filter-select { padding: 0.5rem 1rem; border-radius: 0.5rem; border: 1px solid #e5e7eb; background: white; }
+        h2 { color: #00529B; font-weight: 700; font-size: 1.25rem; margin-bottom: 1rem; }
+        .stat-number { font-size: 2rem; font-weight: 700; }
+        .stat-label { font-size: 0.875rem; opacity: 0.9; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #00529B; color: white; padding: 0.75rem; text-align: left; }
+        td { padding: 0.75rem; border-bottom: 1px solid #e5e7eb; }
+        tr:hover { background: #f9fafb; }
+        .drilldown-panel { min-height: 400px; display: flex; align-items: center; justify-content: center; }
+        .empty-state { text-align: center; color: #9ca3af; }
+    </style>
+</head>
+<body class="p-4">
+    <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <header class="bg-white rounded-2xl shadow-md p-6 mb-6 sticky top-4 z-50">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 bg-gradient-to-br from-blue-900 to-blue-700 rounded-lg flex items-center justify-center text-white font-bold text-xl">초</div>
+                    <div>
+                        <h1 class="text-2xl font-bold" style="color: #00529B;">초당대학교 입학 통계 대시보드</h1>
+                        <p class="text-sm text-gray-600">Chodang University Admission Analytics</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-3">
+                    <select id="filterRecruit" class="filter-select text-sm">
+                        <option value="">전체 모집구분</option>
+                        <option value="수시">수시</option>
+                        <option value="정시">정시</option>
+                        <option value="추가">추가</option>
+                    </select>
+                    <select id="filterDept" class="filter-select text-sm">
+                        <option value="">전체 학과</option>
+                    </select>
+                    <select id="filterAge" class="filter-select text-sm">
+                        <option value="">전체 학령구분</option>
+                        <option value="학령기">학령기</option>
+                        <option value="만학도">만학도</option>
+                    </select>
+                </div>
+            </div>
+        </header>
+
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <div class="kpi-card rounded-2xl p-6">
+                <div class="stat-label">총 지원자</div>
+                <div class="stat-number" id="kpiTotal">2,460</div>
+            </div>
+            <div class="kpi-card rounded-2xl p-6" style="background: linear-gradient(135deg, #10B981 0%, #059669 100%);">
+                <div class="stat-label">총 등록자</div>
+                <div class="stat-number" id="kpiRegistered">575</div>
+            </div>
+            <div class="kpi-card rounded-2xl p-6" style="background: linear-gradient(135deg, #E31837 0%, #C41230 100%);">
+                <div class="stat-label">등록률</div>
+                <div class="stat-number" id="kpiRate">23.37%</div>
+            </div>
+            <div class="kpi-card rounded-2xl p-6" style="background: linear-gradient(135deg, #6366F1 0%, #4F46E5 100%);">
+                <div class="stat-label">광역시도</div>
+                <div class="stat-number">17개</div>
+            </div>
+        </div>
+
+        <!-- Row 1: 모집구분 & 학과별 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <div class="card">
+                <h2>모집구분별 지원 현황</h2>
+                <div class="chart-container">
+                    <canvas id="recruitChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h2>학과별 지원 및 등록 현황</h2>
+                <div class="chart-container">
+                    <canvas id="deptChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Row 2: Map & Drilldown -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <div class="card">
+                <h2>광역시도별 지원자 분포 (Choropleth Map)</h2>
+                <div id="map" class="map-container"></div>
+            </div>
+            <div class="card">
+                <h2 id="drilldownTitle">행정구역 세부 분석</h2>
+                <div id="drilldownPanel" class="drilldown-panel">
+                    <div class="empty-state">
+                        <svg class="w-16 h-16 mx-auto mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"></path>
+                        </svg>
+                        <p class="text-lg">광역시도를 클릭하여<br>세부 행정구역을 확인하세요</p>
+                    </div>
+                </div>
+                <div id="drilldownChart" style="display:none; height: 380px;">
+                    <canvas id="districtChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Row 3: 학령구분 비교 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <div class="card">
+                <h2>학령기 vs 만학도 광역시도 분포</h2>
+                <div class="chart-container">
+                    <canvas id="ageRegionChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h2>학령구분별 행정구역 TOP 15</h2>
+                <div style="max-height: 400px; overflow-y: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>순위</th>
+                                <th>행정구역</th>
+                                <th>학령기</th>
+                                <th>만학도</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ageDistrictTable"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Row 4: 학과별 지역 분포 -->
+        <div class="card mb-6">
+            <div class="flex justify-between items-center mb-4">
+                <h2>학과별 광역시도 지원 분포</h2>
+                <select id="deptSelector" class="filter-select">
+                    <option value="간호학과">간호학과</option>
+                    <option value="항공운항학과">항공운항학과</option>
+                    <option value="웰니스라이프학부">웰니스라이프학부</option>
+                    <option value="항공학부">항공학부</option>
+                    <option value="호텔조리관광학부">호텔조리관광학부</option>
+                    <option value="미래평생교육학부">미래평생교육학부</option>
+                    <option value="국방·소방·안전학부">국방·소방·안전학부</option>
+                    <option value="치위생학과">치위생학과</option>
+                    <option value="스포츠과학부">스포츠과학부</option>
+                    <option value="UCC자율전공학부">UCC자율전공학부</option>
+                    <option value="항공관광서비스학과">항공관광서비스학과</option>
+                </select>
+            </div>
+            <div class="chart-container">
+                <canvas id="deptRegionChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Row 5: TOP10 고교 & 보조 차트 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <div class="card">
+                <h2>상위 10개 고등학교 지원 현황</h2>
+                <div class="chart-container">
+                    <canvas id="schoolChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <h2 class="text-lg">고교계열별</h2>
+                        <div style="height: 180px;">
+                            <canvas id="schoolTypeChart"></canvas>
+                        </div>
+                    </div>
+                    <div>
+                        <h2 class="text-lg">성별</h2>
+                        <div style="height: 180px;">
+                            <canvas id="genderChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="text-center text-gray-500 text-sm py-6">
+            <p>© 2026 초당대학교 Chodang University · 입학 통계 대시보드</p>
+        </div>
+    </div>
+
+    <script>
+        // ========== DATA ==========
+        const data = {
+            kpi: {total: 2460, registered: 575, notRegistered: 1885, rate: 0.2337, deptCount: 11, regionCount: 17, schoolCount: 952},
+            
+            byRecruit: [
+                {name: "수시", applied: 1769, registered: 360, rate: 0.2035},
+                {name: "추가", applied: 437, registered: 107, rate: 0.2449},
+                {name: "정시", applied: 254, registered: 108, rate: 0.4252}
+            ],
+            
+            byDept: [
+                {name: "간호학과", applied: 1064, registered: 207, rate: 0.1945},
+                {name: "항공운항학과", applied: 281, registered: 56, rate: 0.1993},
+                {name: "웰니스라이프학부", applied: 208, registered: 57, rate: 0.274},
+                {name: "항공학부", applied: 197, registered: 49, rate: 0.2487},
+                {name: "호텔조리관광학부", applied: 175, registered: 28, rate: 0.16},
+                {name: "미래평생교육학부", applied: 124, registered: 80, rate: 0.6452},
+                {name: "국방·소방·안전학부", applied: 115, registered: 20, rate: 0.1739},
+                {name: "치위생학과", applied: 100, registered: 12, rate: 0.12},
+                {name: "스포츠과학부", applied: 90, registered: 24, rate: 0.2667},
+                {name: "UCC자율전공학부", applied: 56, registered: 32, rate: 0.5714},
+                {name: "항공관광서비스학과", applied: 50, registered: 10, rate: 0.2}
+            ],
+            
+            regionTotals: [
+                {name: "전라남도", applied: 855, registered: 242, rate: 0.283},
+                {name: "경기도", applied: 348, registered: 67, rate: 0.1925},
+                {name: "광주광역시", applied: 307, registered: 71, rate: 0.2313},
+                {name: "서울특별시", applied: 268, registered: 58, rate: 0.2164},
+                {name: "전라북도", applied: 129, registered: 24, rate: 0.186},
+                {name: "인천광역시", applied: 129, registered: 28, rate: 0.2171},
+                {name: "충청남도", applied: 70, registered: 12, rate: 0.1714},
+                {name: "부산광역시", applied: 58, registered: 14, rate: 0.2414},
+                {name: "경상남도", applied: 56, registered: 14, rate: 0.25},
+                {name: "대전광역시", applied: 44, registered: 6, rate: 0.1364},
+                {name: "강원도", applied: 36, registered: 6, rate: 0.1667},
+                {name: "제주특별자치도", applied: 35, registered: 11, rate: 0.3143},
+                {name: "경상북도", applied: 34, registered: 3, rate: 0.0882},
+                {name: "충청북도", applied: 33, registered: 7, rate: 0.2121},
+                {name: "대구광역시", applied: 24, registered: 4, rate: 0.1667},
+                {name: "울산광역시", applied: 14, registered: 0, rate: 0},
+                {name: "세종특별자치시", applied: 13, registered: 4, rate: 0.3077}
+            ],
+            
+            districtByRegion: {
+                "전라남도": [{district:"목포시",applied:366,registered:111,rate:0.303},{district:"무안군",applied:73,registered:38,rate:0.521},{district:"순천시",applied:38,registered:6,rate:0.158},{district:"함평군",applied:36,registered:11,rate:0.306},{district:"영암군",applied:35,registered:14,rate:0.4},{district:"광양시",applied:35,registered:8,rate:0.229},{district:"여수시",applied:34,registered:5,rate:0.147},{district:"신안군",applied:28,registered:9,rate:0.321},{district:"영광군",applied:26,registered:2,rate:0.077},{district:"나주시",applied:21,registered:9,rate:0.429}],
+                "광주광역시": [{district:"북구",applied:108,registered:28,rate:0.259},{district:"남구",applied:75,registered:19,rate:0.253},{district:"광산구",applied:74,registered:14,rate:0.189},{district:"서구",applied:26,registered:1,rate:0.038},{district:"동구",applied:15,registered:9,rate:0.6}],
+                "경기도": [{district:"고양시",applied:34,registered:5,rate:0.147},{district:"용인시",applied:30,registered:10,rate:0.333},{district:"화성시",applied:28,registered:5,rate:0.179},{district:"부천시",applied:25,registered:6,rate:0.24},{district:"수원시",applied:24,registered:1,rate:0.042},{district:"파주시",applied:22,registered:3,rate:0.136},{district:"안양시",applied:22,registered:4,rate:0.182},{district:"김포시",applied:21,registered:7,rate:0.333}],
+                "서울특별시": [{district:"은평구",applied:27,registered:3,rate:0.111},{district:"노원구",applied:24,registered:5,rate:0.208},{district:"강남구",applied:20,registered:4,rate:0.2},{district:"양천구",applied:17,registered:4,rate:0.235},{district:"강동구",applied:16,registered:5,rate:0.313},{district:"강서구",applied:16,registered:3,rate:0.188}],
+                "전라북도": [{district:"전주시",applied:31,registered:9,rate:0.29},{district:"군산시",applied:20,registered:1,rate:0.05},{district:"남원시",applied:18,registered:3,rate:0.167},{district:"익산시",applied:17,registered:3,rate:0.176}],
+                "인천광역시": [{district:"서구",applied:33,registered:12,rate:0.364},{district:"연수구",applied:22,registered:6,rate:0.273},{district:"부평구",applied:19,registered:3,rate:0.158},{district:"남동구",applied:15,registered:2,rate:0.133}],
+                "충청남도": [{district:"천안시",applied:14,registered:3,rate:0.214},{district:"논산시",applied:9,registered:2,rate:0.222},{district:"당진시",applied:9,registered:1,rate:0.111},{district:"아산시",applied:8,registered:2,rate:0.25}],
+                "부산광역시": [{district:"금정구",applied:8,registered:2,rate:0.25},{district:"기장군",applied:6,registered:1,rate:0.167},{district:"남구",applied:5,registered:1,rate:0.2},{district:"동래구",applied:5,registered:2,rate:0.4}],
+                "경상남도": [{district:"김해시",applied:11,registered:3,rate:0.273},{district:"창원시",applied:9,registered:2,rate:0.222},{district:"거제시",applied:7,registered:2,rate:0.286},{district:"양산시",applied:7,registered:2,rate:0.286}],
+                "대전광역시": [{district:"서구",applied:12,registered:2,rate:0.167},{district:"중구",applied:12,registered:1,rate:0.083},{district:"동구",applied:10,registered:2,rate:0.2}],
+                "강원도": [{district:"원주시",applied:10,registered:2,rate:0.2},{district:"동해시",applied:8,registered:1,rate:0.125},{district:"춘천시",applied:6,registered:1,rate:0.167}],
+                "제주특별자치도": [{district:"제주시",applied:20,registered:8,rate:0.4},{district:"서귀포시",applied:15,registered:3,rate:0.2}],
+                "경상북도": [{district:"포항시",applied:8,registered:1,rate:0.125},{district:"영주시",applied:8,registered:0,rate:0},{district:"구미시",applied:4,registered:1,rate:0.25}],
+                "충청북도": [{district:"청주시",applied:15,registered:4,rate:0.267},{district:"충주시",applied:5,registered:1,rate:0.2},{district:"제천시",applied:4,registered:1,rate:0.25}],
+                "대구광역시": [{district:"북구",applied:4,registered:1,rate:0.25},{district:"남구",applied:3,registered:0,rate:0},{district:"동구",applied:3,registered:1,rate:0.333}],
+                "울산광역시": [{district:"북구",applied:4,registered:0,rate:0},{district:"남구",applied:4,registered:0,rate:0}],
+                "세종특별자치시": [{district:"세종시",applied:13,registered:4,rate:0.308}]
+            },
+            
+            ageRegionMatrix: {
+                "학령기": [{name:"전라남도",applied:732},{name:"경기도",applied:335},{name:"광주광역시",applied:253},{name:"서울특별시",applied:246},{name:"인천광역시",applied:121},{name:"전라북도",applied:120},{name:"충청남도",applied:63},{name:"경상남도",applied:52},{name:"부산광역시",applied:50},{name:"대전광역시",applied:42}],
+                "만학도": [{name:"전라남도",applied:123},{name:"광주광역시",applied:54},{name:"서울특별시",applied:22},{name:"경기도",applied:13},{name:"전라북도",applied:9},{name:"부산광역시",applied:8},{name:"인천광역시",applied:8},{name:"충청남도",applied:7}]
+            },
+            
+            ageDistrictTop: {
+                "학령기": ["전남목포309","광주북구91","광주광산구66","광주남구59","전남무안43","전남순천37","경기고양34","전남여수33","전남광양32","전남함평31","인천서구31","전남영암31","전북전주30","경기용인29","경기화성27"],
+                "만학도": ["전남목포57","전남무안30","광주북구17","광주남구16","광주광산구8","전남해남6","광주동구6","전남함평5","전남영암4","서울광진4","광주서구4","서울용산3","전남광양3","서울강동3","전남나주3"]
+            },
+            
+            deptRegionMatrix: {
+                "간호학과": [{name:"전라남도",applied:389},{name:"경기도",applied:171},{name:"서울특별시",applied:139},{name:"광주광역시",applied:106},{name:"인천광역시",applied:57},{name:"전라북도",applied:53}],
+                "항공운항학과": [{name:"경기도",applied:62},{name:"서울특별시",applied:38},{name:"광주광역시",applied:31},{name:"전라남도",applied:26},{name:"인천광역시",applied:25}],
+                "웰니스라이프학부": [{name:"전라남도",applied:120},{name:"광주광역시",applied:40},{name:"전라북도",applied:10},{name:"서울특별시",applied:9}],
+                "항공학부": [{name:"전라남도",applied:50},{name:"광주광역시",applied:33},{name:"경기도",applied:27},{name:"서울특별시",applied:23}],
+                "호텔조리관광학부": [{name:"전라남도",applied:54},{name:"전라북도",applied:30},{name:"광주광역시",applied:25},{name:"경기도",applied:15}],
+                "미래평생교육학부": [{name:"전라남도",applied:74},{name:"광주광역시",applied:27},{name:"서울특별시",applied:6}],
+                "국방·소방·안전학부": [{name:"전라남도",applied:39},{name:"광주광역시",applied:15},{name:"경기도",applied:14},{name:"서울특별시",applied:10}],
+                "치위생학과": [{name:"전라남도",applied:51},{name:"경기도",applied:14},{name:"광주광역시",applied:6},{name:"인천광역시",applied:6}],
+                "스포츠과학부": [{name:"경기도",applied:20},{name:"전라남도",applied:19},{name:"광주광역시",applied:11},{name:"서울특별시",applied:8}],
+                "UCC자율전공학부": [{name:"전라남도",applied:22},{name:"광주광역시",applied:8},{name:"서울특별시",applied:8},{name:"경기도",applied:7}],
+                "항공관광서비스학과": [{name:"전라남도",applied:11},{name:"서울특별시",applied:9},{name:"경기도",applied:8},{name:"광주광역시",applied:5}]
+            },
+            
+            topSchools: [
+                {name:"목포공업고등학교",applied:49,registered:35,rate:0.714},
+                {name:"목포여자상업고등학교",applied:47,registered:32,rate:0.681},
+                {name:"전남고등학교검정고시",applied:33,registered:18,rate:0.545},
+                {name:"금파공업고등학교",applied:32,registered:20,rate:0.625},
+                {name:"목포홍일고등학교",applied:29,registered:17,rate:0.586},
+                {name:"문태고등학교",applied:27,registered:16,rate:0.593},
+                {name:"전남보건고등학교",applied:25,registered:18,rate:0.72},
+                {name:"목포혜인여자고등학교",applied:24,registered:14,rate:0.583},
+                {name:"목포정명여자고등학교",applied:23,registered:13,rate:0.565},
+                {name:"백제고등학교",applied:20,registered:12,rate:0.6}
+            ],
+            
+            bySchoolType: [
+                {name:"일반고",applied:1703,registered:385,rate:0.226},
+                {name:"특성화고",applied:453,registered:96,rate:0.212},
+                {name:"검정고시",applied:93,registered:26,rate:0.28},
+                {name:"종합고",applied:54,registered:11,rate:0.204},
+                {name:"자율공립",applied:47,registered:17,rate:0.362}
+            ],
+            
+            byGender: [
+                {name:"남",applied:1346,registered:309,rate:0.23},
+                {name:"여",applied:1114,registered:266,rate:0.239}
+            ]
+        };
+
+        // ========== CHARTS ==========
+        const chartColors = {
+            primary: '#00529B',
+            secondary: '#E31837',
+            success: '#10B981',
+            warning: '#F59E0B',
+            info: '#3B82F6',
+            gradient: ['#00529B', '#0066CC', '#3B82F6', '#60A5FA', '#93C5FD']
+        };
+
+        // 모집구분 도넛
+        const recruitCtx = document.getElementById('recruitChart').getContext('2d');
+        new Chart(recruitCtx, {
+            type: 'doughnut',
+            data: {
+                labels: data.byRecruit.map(r => r.name),
+                datasets: [{
+                    data: data.byRecruit.map(r => r.applied),
+                    backgroundColor: ['#00529B', '#E31837', '#10B981'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {position: 'bottom'},
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const item = data.byRecruit[ctx.dataIndex];
+                                return `${item.name}: ${item.applied}명 (등록 ${item.registered}명, ${(item.rate*100).toFixed(1)}%)`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        // 학과별 가로 막대
+        const deptCtx = document.getElementById('deptChart').getContext('2d');
+        new Chart(deptCtx, {
+            type: 'bar',
+            data: {
+                labels: data.byDept.map(d => d.name),
+                datasets: [
+                    {label: '지원자', data: data.byDept.map(d => d.applied), backgroundColor: '#00529B'},
+                    {label: '등록자', data: data.byDept.map(d => d.registered), backgroundColor: '#10B981'}
+                ]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {position: 'top'},
+                    tooltip: {
+                        callbacks: {
+                            afterLabel: (ctx) => {
+                                const dept = data.byDept[ctx.dataIndex];
+                                return `등록률: ${(dept.rate*100).toFixed(1)}%`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {beginAtZero: true}
+                }
+            }
+        });
+
+        // 학령구분 비교
+        const ageRegionCtx = document.getElementById('ageRegionChart').getContext('2d');
+        const top10Regions = data.regionTotals.slice(0, 10).map(r => r.name);
+        new Chart(ageRegionCtx, {
+            type: 'bar',
+            data: {
+                labels: top10Regions,
+                datasets: [
+                    {
+                        label: '학령기',
+                        data: top10Regions.map(name => {
+                            const found = data.ageRegionMatrix['학령기'].find(r => r.name === name);
+                            return found ? found.applied : 0;
+                        }),
+                        backgroundColor: '#00529B'
+                    },
+                    {
+                        label: '만학도',
+                        data: top10Regions.map(name => {
+                            const found = data.ageRegionMatrix['만학도'].find(r => r.name === name);
+                            return found ? found.applied : 0;
+                        }),
+                        backgroundColor: '#E31837'
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {legend: {position: 'top'}},
+                scales: {y: {beginAtZero: true}}
+            }
+        });
+
+        // 학령구분 행정구역 TOP15 테이블
+        const ageDistrictTableBody = document.getElementById('ageDistrictTable');
+        for(let i = 0; i < 15; i++) {
+            const row = document.createElement('tr');
+            const 학령기 = data.ageDistrictTop['학령기'][i] || '';
+            const 만학도 = data.ageDistrictTop['만학도'][i] || '';
+            
+            const parseDistrict = (str) => {
+                const match = str.match(/^(.+?)(\d+)$/);
+                return match ? {name: match[1], count: match[2]} : {name: str, count: ''};
+            };
+            
+            const d1 = parseDistrict(학령기);
+            const d2 = parseDistrict(만학도);
+            
+            row.innerHTML = `
+                <td class="text-center font-bold">${i+1}</td>
+                <td>TOP ${i+1}</td>
+                <td>${d1.name} ${d1.count ? `(${d1.count}명)` : ''}</td>
+                <td>${d2.name} ${d2.count ? `(${d2.count}명)` : ''}</td>
+            `;
+            ageDistrictTableBody.appendChild(row);
+        }
+
+        // 학과별 지역 분포
+        let deptRegionChart;
+        const deptRegionCtx = document.getElementById('deptRegionChart').getContext('2d');
+        function updateDeptRegionChart(deptName) {
+            const deptData = data.deptRegionMatrix[deptName] || [];
+            if(deptRegionChart) deptRegionChart.destroy();
+            deptRegionChart = new Chart(deptRegionCtx, {
+                type: 'bar',
+                data: {
+                    labels: deptData.map(d => d.name),
+                    datasets: [{
+                        label: '지원자',
+                        data: deptData.map(d => d.applied),
+                        backgroundColor: chartColors.gradient
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {legend: {display: false}},
+                    scales: {x: {beginAtZero: true}}
+                }
+            });
+        }
+        document.getElementById('deptSelector').addEventListener('change', (e) => {
+            updateDeptRegionChart(e.target.value);
+        });
+        updateDeptRegionChart('간호학과');
+
+        // TOP10 고교
+        const schoolCtx = document.getElementById('schoolChart').getContext('2d');
+        new Chart(schoolCtx, {
+            type: 'bar',
+            data: {
+                labels: data.topSchools.map(s => s.name.replace('고등학교', '고')),
+                datasets: [
+                    {label: '지원', data: data.topSchools.map(s => s.applied), backgroundColor: '#00529B'},
+                    {label: '등록', data: data.topSchools.map(s => s.registered), backgroundColor: '#10B981'}
+                ]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {position: 'top'},
+                    tooltip: {
+                        callbacks: {
+                            afterLabel: (ctx) => {
+                                const school = data.topSchools[ctx.dataIndex];
+                                return `등록률: ${(school.rate*100).toFixed(1)}%`;
+                            }
+                        }
+                    }
+                },
+                scales: {x: {beginAtZero: true}}
+            }
+        });
+
+        // 고교계열
+        const schoolTypeCtx = document.getElementById('schoolTypeChart').getContext('2d');
+        new Chart(schoolTypeCtx, {
+            type: 'doughnut',
+            data: {
+                labels: data.bySchoolType.map(s => s.name),
+                datasets: [{
+                    data: data.bySchoolType.map(s => s.applied),
+                    backgroundColor: chartColors.gradient
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {legend: {position: 'bottom', labels: {font: {size: 10}}}}
+            }
+        });
+
+        // 성별
+        const genderCtx = document.getElementById('genderChart').getContext('2d');
+        new Chart(genderCtx, {
+            type: 'doughnut',
+            data: {
+                labels: data.byGender.map(g => g.name),
+                datasets: [{
+                    data: data.byGender.map(g => g.applied),
+                    backgroundColor: ['#00529B', '#E31837']
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {legend: {position: 'bottom'}}
+            }
+        });
+
+        // ========== MAP ==========
+        const map = L.map('map').setView([36.5, 127.8], 7);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap'
+        }).addTo(map);
+
+        let geojsonLayer;
+        let districtChart;
+
+        fetch('https://raw.githubusercontent.com/southkorea/southkorea-maps/master/kostat/2018/json/skorea-provinces-2018-geo.json')
+            .then(res => res.json())
+            .then(geojson => {
+                const nameMap = {
+                    "서울특별시": "서울특별시",
+                    "부산광역시": "부산광역시",
+                    "대구광역시": "대구광역시",
+                    "인천광역시": "인천광역시",
+                    "광주광역시": "광주광역시",
+                    "대전광역시": "대전광역시",
+                    "울산광역시": "울산광역시",
+                    "세종특별자치시": "세종특별자치시",
+                    "경기도": "경기도",
+                    "강원특별자치도": "강원도",
+                    "강원도": "강원도",
+                    "충청북도": "충청북도",
+                    "충청남도": "충청남도",
+                    "전북특별자치도": "전라북도",
+                    "전라북도": "전라북도",
+                    "전라남도": "전라남도",
+                    "경상북도": "경상북도",
+                    "경상남도": "경상남도",
+                    "제주특별자치도": "제주특별자치도"
+                };
+
+                const maxApplied = Math.max(...data.regionTotals.map(r => r.applied));
+                
+                function getColor(applied) {
+                    const ratio = applied / maxApplied;
+                    if(ratio > 0.7) return '#00529B';
+                    if(ratio > 0.5) return '#0066CC';
+                    if(ratio > 0.3) return '#3B82F6';
+                    if(ratio > 0.1) return '#60A5FA';
+                    return '#93C5FD';
+                }
+
+                function style(feature) {
+                    const geoName = feature.properties.CTP_KOR_NM || feature.properties.name;
+                    const mappedName = nameMap[geoName] || geoName;
+                    const regionData = data.regionTotals.find(r => r.name === mappedName);
+                    const applied = regionData ? regionData.applied : 0;
+                    
+                    return {
+                        fillColor: getColor(applied),
+                        weight: 2,
+                        opacity: 1,
+                        color: 'white',
+                        fillOpacity: 0.7
+                    };
+                }
+
+                function highlightFeature(e) {
+                    const layer = e.target;
+                    layer.setStyle({weight: 3, color: '#E31837', fillOpacity: 0.9});
+                    layer.bringToFront();
+                }
+
+                function resetHighlight(e) {
+                    geojsonLayer.resetStyle(e.target);
+                }
+
+                function onEachFeature(feature, layer) {
+                    const geoName = feature.properties.CTP_KOR_NM || feature.properties.name;
+                    const mappedName = nameMap[geoName] || geoName;
+                    const regionData = data.regionTotals.find(r => r.name === mappedName);
+                    
+                    if(regionData) {
+                        layer.bindPopup(`
+                            <div style="font-family: Pretendard; padding: 0.5rem;">
+                                <div style="font-weight: 700; font-size: 1.1em; color: #00529B; margin-bottom: 0.5rem;">${regionData.name}</div>
+                                <div>지원자: <strong>${regionData.applied}명</strong></div>
+                                <div>등록자: <strong>${regionData.registered}명</strong></div>
+                                <div>등록률: <strong>${(regionData.rate*100).toFixed(1)}%</strong></div>
+                            </div>
+                        `);
+                    }
+
+                    layer.on({
+                        mouseover: highlightFeature,
+                        mouseout: resetHighlight,
+                        click: (e) => {
+                            if(regionData) {
+                                showDistrictDrilldown(regionData.name);
+                            }
+                        }
+                    });
+                }
+
+                geojsonLayer = L.geoJSON(geojson, {
+                    style: style,
+                    onEachFeature: onEachFeature
+                }).addTo(map);
+            })
+            .catch(err => {
+                console.error('GeoJSON load failed:', err);
+                // Fallback: show markers
+                data.regionTotals.forEach(region => {
+                    const coords = getRegionCoords(region.name);
+                    if(coords) {
+                        L.circleMarker(coords, {
+                            radius: Math.sqrt(region.applied) * 2,
+                            fillColor: '#00529B',
+                            color: 'white',
+                            weight: 2,
+                            fillOpacity: 0.6
+                        }).addTo(map).bindPopup(`
+                            <div style="font-family: Pretendard;">
+                                <div style="font-weight: 700; color: #00529B;">${region.name}</div>
+                                <div>지원자: ${region.applied}명</div>
+                                <div>등록자: ${region.registered}명</div>
+                                <div>등록률: ${(region.rate*100).toFixed(1)}%</div>
+                            </div>
+                        `);
+                    }
+                });
+            });
+
+        function getRegionCoords(name) {
+            const coords = {
+                "서울특별시": [37.5665, 126.9780],
+                "부산광역시": [35.1796, 129.0756],
+                "대구광역시": [35.8714, 128.6014],
+                "인천광역시": [37.4563, 126.7052],
+                "광주광역시": [35.1595, 126.8526],
+                "대전광역시": [36.3504, 127.3845],
+                "울산광역시": [35.5384, 129.3114],
+                "세종특별자치시": [36.4800, 127.2890],
+                "경기도": [37.4138, 127.5183],
+                "강원도": [37.8228, 128.1555],
+                "충청북도": [36.8, 127.7],
+                "충청남도": [36.5, 126.8],
+                "전라북도": [35.7175, 127.153],
+                "전라남도": [34.8679, 126.991],
+                "경상북도": [36.4919, 128.8889],
+                "경상남도": [35.4606, 128.2132],
+                "제주특별자치도": [33.4890, 126.4983]
+            };
+            return coords[name] || null;
+        }
+
+        function showDistrictDrilldown(regionName) {
+            const districts = data.districtByRegion[regionName] || [];
+            if(districts.length === 0) return;
+
+            document.getElementById('drilldownTitle').textContent = `${regionName} - 행정구역별 상세`;
+            document.getElementById('drilldownPanel').style.display = 'none';
+            document.getElementById('drilldownChart').style.display = 'block';
+
+            if(districtChart) districtChart.destroy();
+            
+            const ctx = document.getElementById('districtChart').getContext('2d');
+            districtChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: districts.map(d => d.district),
+                    datasets: [
+                        {label: '지원자', data: districts.map(d => d.applied), backgroundColor: '#00529B'},
+                        {label: '등록자', data: districts.map(d => d.registered), backgroundColor: '#10B981'}
+                    ]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {position: 'top'},
+                        tooltip: {
+                            callbacks: {
+                                afterLabel: (ctx) => {
+                                    const dist = districts[ctx.dataIndex];
+                                    return `등록률: ${(dist.rate*100).toFixed(1)}%`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {x: {beginAtZero: true}}
+                }
+            });
+        }
+
+        // ========== FILTERS ==========
+        const filterDeptSelect = document.getElementById('filterDept');
+        data.byDept.forEach(dept => {
+            const option = document.createElement('option');
+            option.value = dept.name;
+            option.textContent = dept.name;
+            filterDeptSelect.appendChild(option);
+        });
+
+        console.log('초당대학교 입학 통계 대시보드 로드 완료');
+    </script>
+</body>
+</html>
